@@ -71,4 +71,26 @@ class Marca
 
         return $this;
     }
+
+    public function addCoch(Coche $coch): static
+    {
+        if (!$this->coches->contains($coch)) {
+            $this->coches->add($coch);
+            $coch->setMarca($this);
+        }
+
+        return $this;
+    }
+
+    public function removeCoch(Coche $coch): static
+    {
+        if ($this->coches->removeElement($coch)) {
+            // set the owning side to null (unless already changed)
+            if ($coch->getMarca() === $this) {
+                $coch->setMarca(null);
+            }
+        }
+
+        return $this;
+    }
 }
