@@ -9,3 +9,68 @@
 
 controllers:
     resource: routing.controllers
+
+api_coches_list:
+    path: /api/coches
+    controller: App\Controller\CocheController::list
+    methods: [GET]
+
+api_coches_create:
+    path: /api/coches
+    controller: App\Controller\CocheController::create
+    methods: [POST]
+
+api_coches_show:
+    path: /api/coches/{id}
+    controller: App\Controller\CocheController::show
+    methods: [GET]
+
+api_coches_update:
+    path: /api/coches/{id}
+    controller: App\Controller\CocheController::update
+    methods: [PUT]
+
+api_coches_delete:
+    path: /api/coches/{id}
+    controller: App\Controller\CocheController::delete
+    methods: [DELETE]
+
+api_coches_most_kilometers:
+    path: /api/coches/stats/most-kilometers
+    controller: App\Controller\CocheController::mostKilometers
+    methods: [GET]
+
+api_coches_precio_usd:
+    path: /api/coches/{id}/precio-usd
+    controller: App\Controller\CocheController::precioUsd
+    methods: [GET]
+
+api_marcas_list:
+    path: /api/marcas
+    controller: App\Controller\MarcaController::list
+    methods: [GET]
+
+api_marcas_create:
+    path: /api/marcas
+    controller: App\Controller\MarcaController::create
+    methods: [POST]
+
+api_marcas_show:
+    path: /api/marcas/{id}
+    controller: App\Controller\MarcaController::show
+    methods: [GET]
+
+api_marcas_update:
+    path: /api/marcas/{id}
+    controller: App\Controller\MarcaController::update
+    methods: [PUT]
+
+api_marcas_delete:
+    path: /api/marcas/{id}
+    controller: App\Controller\MarcaController::delete
+    methods: [DELETE]
+
+api_marcas_coches_list:
+    path: /api/marcas/{id}/coches
+    controller: App\Controller\MarcaController::getCochesPorMarca
+    methods: [GET]
