@@ -2,9 +2,13 @@
 
 namespace App\Controller;
 
+use App\Entity\Coche; 
 use App\Repository\CocheRepository;
+use App\Repository\MarcaRepository; 
+use Doctrine\ORM\EntityManagerInterface; 
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Annotation\Route;
 
 #[Route('/api/coches', name: 'api_coches_')]
@@ -83,6 +87,29 @@ class CocheController extends AbstractController
     }
 
     /**
+     * Obtener el coche con mayor kilometraje
+     */
+    #[Route('/stats/most-kilometers', name: 'most_kilometers', methods: ['GET'])]
+    public function mostKilometers(CocheRepository $cocheRepo): JsonResponse
+    {
+        // Buscamos un solo coche, ordenando por kilometros DESC (de mayor a menor)
+        $coche = $cocheRepo->findOneBy([], ['kilometros' => 'DESC']);
+
+        if (!$coche) {
+            return new JsonResponse(['error' => 'No hay coches registrados'], 404);
+        }
+
+        return new JsonResponse([
+            'id' => $coche->getId(),
+            'modelo' => $coche->getModelo(),
+            'matricula' => $coche->getMatricula(),
+            'kilometros' => $coche->getKilometros(),
+            'marca' => $coche->getMarca() ? $coche->getMarca()->getMarca() : null,
+        ]);
+    }
+
+
+    /**
      * Obtener un coche por ID
      */
     #[Route('/{id}', name: 'show', methods: ['GET'])]
@@ -97,7 +124,7 @@ class CocheController extends AbstractController
             'matricula' => $coche->getMatricula(),
             'kilometros' => $coche->getKilometros(),
             'precio' => $coche->getPrecio(),
-            'fechaMatricula' => $coche->getFechaMatricula()->format('Y-m-d'),
+            'fechaMatricula' => $coche->getFechaMatricula() ? $coche->getFechaMatricula()->format('Y-m-d') : 'Sin fecha',
             'marca' => $coche->getMarca() ? $coche->getMarca()->getMarca() : null,
         ]);
     }
@@ -166,28 +193,6 @@ class CocheController extends AbstractController
     }
 
     /**
-     * Obtener el coche con mayor kilometraje
-     */
-    #[Route('/stats/most-kilometers', name: 'most_kilometers', methods: ['GET'])]
-    public function mostKilometers(CocheRepository $cocheRepo): JsonResponse
-    {
-        // Buscamos un solo coche, ordenando por kilometros DESC (de mayor a menor)
-        $coche = $cocheRepo->findOneBy([], ['kilometros' => 'DESC']);
-
-        if (!$coche) {
-            return new JsonResponse(['error' => 'No hay coches registrados'], 404);
-        }
-
-        return new JsonResponse([
-            'id' => $coche->getId(),
-            'modelo' => $coche->getModelo(),
-            'matricula' => $coche->getMatricula(),
-            'kilometros' => $coche->getKilometros(),
-            'marca' => $coche->getMarca() ? $coche->getMarca()->getMarca() : null,
-        ]);
-    }
-
-    /**
      * Calcula el precio del coche en USD
      */
     #[Route('/{id}/precio-usd', name: 'precio_usd', methods: ['GET'])]
@@ -209,18 +214,18 @@ class CocheController extends AbstractController
 
     private function validarMatricula(string $matricula): bool
     {
-        // REGLA 1: 4 números y 3 letras consonantes permitidas
-        // Excluimos vocales (AEIOU), la Ñ (por estándar europeo) y la Q.
+        // Esta regex incluye solo las 20 consonantes permitidas
+        // NO incluye AEIOU (vocales) ni Ñ ni Q
         $regex = '/^[0-9]{4}[BCDFGHJKLNPQRSTVWXYZ]{3}$/i';
         
         if (!preg_match($regex, $matricula)) {
             return false;
         }
 
-        // REGLA 2: No permitir dígrafos (CH o LL)
-        // Aunque la regex ya filtra la 'A' de 'CH', hay que asegurar que no pasen combinaciones raras
         $m = strtoupper($matricula);
-        if (strpos($m, 'CH') !== false || strpos($m, 'LL') !== false) {
+        
+        // Bloqueamos los dígrafos prohibidos
+        if (str_contains($m, 'CH') || str_contains($m, 'LL')) {
             return false;
         }
 

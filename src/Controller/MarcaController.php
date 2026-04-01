@@ -2,9 +2,12 @@
 
 namespace App\Controller;
 
+use App\Entity\Marca;
 use App\Repository\MarcaRepository;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request; 
 use Symfony\Component\Routing\Annotation\Route;
 
 #[Route('/api/marcas', name: 'api_marcas_')]
