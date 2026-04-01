@@ -30,7 +30,6 @@ class CocheController extends AbstractController
                 'matricula' => $coche->getMatricula(),
                 'kilometros' => $coche->getKilometros(),
                 'precio' => $coche->getPrecio(),
-                // Verificamos si existe la marca para evitar errores 500
                 'marca' => $coche->getMarca() ? $coche->getMarca()->getMarca() : 'Sin Marca',
             ];
         }
@@ -51,12 +50,12 @@ class CocheController extends AbstractController
         $parameters = json_decode($request->getContent(), true);
         $matricula = $parameters['matricula'] ?? '';
 
-        // 1. Validación de formato (la que hicimos antes)
+        // Validación de formato
         if (!$this->validarMatricula($matricula)) {
             return new JsonResponse(['error' => 'Formato de matrícula incorrecto'], 400);
         }
 
-        // 2. COMPROBACIÓN DE MATRÍCULA NO REPETIDA (0.5pt)
+        // COMPROBACIÓN DE MATRÍCULA NO REPETIDA 
         // Buscamos si ya existe un coche con esa misma matrícula
         $existente = $cocheRepo->findOneBy(['matricula' => $matricula]);
         
@@ -66,13 +65,12 @@ class CocheController extends AbstractController
             ], 400);
         }
 
-        // 3. Verificación de Marca
+        // Verificación de marca
         $marca = $marcaRepo->find($parameters['marca_id']);
         if (!$marca) {
             return new JsonResponse(['error' => 'Marca no encontrada'], 404);
         }
 
-        // 4. Mapeo y persistencia
         $coche = new Coche();
         $coche->setModelo($parameters['modelo']);
         $coche->setMatricula($matricula);
@@ -92,7 +90,7 @@ class CocheController extends AbstractController
     #[Route('/stats/most-kilometers', name: 'most_kilometers', methods: ['GET'])]
     public function mostKilometers(CocheRepository $cocheRepo): JsonResponse
     {
-        // Buscamos un solo coche, ordenando por kilometros DESC (de mayor a menor)
+        // Buscamos un solo coche ordenando por km de mayor a menor
         $coche = $cocheRepo->findOneBy([], ['kilometros' => 'DESC']);
 
         if (!$coche) {
@@ -110,14 +108,11 @@ class CocheController extends AbstractController
 
 
     /**
-     * Obtener un coche por ID
+     * Obtener un coche por id
      */
     #[Route('/{id}', name: 'show', methods: ['GET'])]
     public function show(Coche $coche): JsonResponse
-    {
-        // Si Symfony encuentra el ID, nos pasa el objeto $coche directamente.
-        // Si no existe, Symfony devolverá automáticamente un 404.
-        
+    {       
         return new JsonResponse([
             'id' => $coche->getId(),
             'modelo' => $coche->getModelo(),
@@ -147,19 +142,19 @@ class CocheController extends AbstractController
 
         $parameters = json_decode($request->getContent(), true);
 
-        // 1. COMPROBACIÓN DE MATRÍCULA (0.5pt)
+        // COMPROBACIÓN DE MATRÍCULA 
         if (isset($parameters['matricula'])) {
             $nuevaMatricula = $parameters['matricula'];
 
-            // A. Validar formato primero (Regex + Reglas de letras)
+            // Validar formato
             if (!$this->validarMatricula($nuevaMatricula)) {
                 return new JsonResponse(['error' => 'Formato de matrícula incorrecto'], 400);
             }
 
-            // B. BUSCAR SI OTRO COCHE YA LA TIENE
+            // Buscar si otro coche tiene la matrícula
             $cocheExistente = $cocheRepo->findOneBy(['matricula' => $nuevaMatricula]);
             
-            // CRÍTICO: Si existe un coche con esa matrícula Y su ID es distinto al que editamos
+            // Si existe un coche con esa matrícula y su id es distinto al que editamos
             if ($cocheExistente && $cocheExistente->getId() !== $id) {
                 return new JsonResponse([
                     'error' => 'Error: La matrícula ' . $nuevaMatricula . ' ya está asignada a otro vehículo'
@@ -169,7 +164,6 @@ class CocheController extends AbstractController
             $coche->setMatricula($nuevaMatricula);
         }
 
-        // 2. Resto de campos
         if (isset($parameters['modelo'])) $coche->setModelo($parameters['modelo']);
         if (isset($parameters['kilometros'])) $coche->setKilometros($parameters['kilometros']);
         if (isset($parameters['precio'])) $coche->setPrecio($parameters['precio']);
@@ -185,7 +179,6 @@ class CocheController extends AbstractController
     #[Route('/{id}', name: 'delete', methods: ['DELETE'])]
     public function delete(Coche $coche, EntityManagerInterface $em): JsonResponse
     {
-        // Si llegamos aquí, es que el coche existe en la DB
         $em->remove($coche);
         $em->flush();
 
@@ -198,7 +191,7 @@ class CocheController extends AbstractController
     #[Route('/{id}/precio-usd', name: 'precio_usd', methods: ['GET'])]
     public function precioUsd(Coche $coche): JsonResponse
     {
-        // Definimos un tipo de cambio (1€ = 1.08$)
+        // 1€ = 1.08$
         $tipoCambio = 1.08;
         $precioOriginal = $coche->getPrecio();
         $precioUsd = $precioOriginal * $tipoCambio;
@@ -207,15 +200,13 @@ class CocheController extends AbstractController
             'id' => $coche->getId(),
             'modelo' => $coche->getModelo(),
             'precio_eur' => $precioOriginal,
-            'precio_usd' => round($precioUsd, 2), // Redondeamos a 2 decimales
+            'precio_usd' => round($precioUsd, 2), 
             'tipo_cambio' => $tipoCambio
         ]);
     }
 
     private function validarMatricula(string $matricula): bool
     {
-        // Esta regex incluye solo las 20 consonantes permitidas
-        // NO incluye AEIOU (vocales) ni Ñ ni Q
         $regex = '/^[0-9]{4}[BCDFGHJKLNPQRSTVWXYZ]{3}$/i';
         
         if (!preg_match($regex, $matricula)) {
@@ -224,7 +215,6 @@ class CocheController extends AbstractController
 
         $m = strtoupper($matricula);
         
-        // Bloqueamos los dígrafos prohibidos
         if (str_contains($m, 'CH') || str_contains($m, 'LL')) {
             return false;
         }

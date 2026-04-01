@@ -25,7 +25,7 @@ class MarcaController extends AbstractController
         foreach ($marcas as $marca) {
             $data[] = [
                 'id' => $marca->getId(),
-                'nombre' => $marca->getMarca(), // Ajusta 'getMarca' al nombre de tu propiedad
+                'nombre' => $marca->getMarca(),
             ];
         }
 
@@ -38,16 +38,13 @@ class MarcaController extends AbstractController
     #[Route('', name: 'create', methods: ['POST'])]
     public function create(Request $request, EntityManagerInterface $em): JsonResponse
     {
-        // Decodificamos el JSON que llega en el cuerpo de la petición
         $parameters = json_decode($request->getContent(), true);
 
-        // Validación básica: que el nombre no esté vacío
         if (!isset($parameters['nombre']) || empty(trim($parameters['nombre']))) {
             return new JsonResponse(['error' => 'El nombre de la marca es obligatorio'], 400);
         }
 
         $marca = new Marca();
-        // Ajusta 'setMarca' al nombre exacto del método setter en tu entidad Marca
         $marca->setMarca($parameters['nombre']);
 
         $em->persist($marca);
@@ -65,7 +62,6 @@ class MarcaController extends AbstractController
     #[Route('/{id}', name: 'show', methods: ['GET'])]
     public function show(Marca $marca): JsonResponse
     {
-        // Si el ID existe, Symfony nos entrega el objeto $marca directamente
         return new JsonResponse([
             'id' => $marca->getId(),
             'nombre' => $marca->getMarca(),
@@ -92,7 +88,7 @@ class MarcaController extends AbstractController
 
         if (isset($parameters['nombre']) && !empty(trim($parameters['nombre']))) {
             $marca->setMarca($parameters['nombre']);
-            $em->flush(); // Guardamos los cambios
+            $em->flush(); 
 
             return new JsonResponse(['status' => 'Marca actualizada con éxito']);
         }
@@ -112,7 +108,7 @@ class MarcaController extends AbstractController
 
             return new JsonResponse(['status' => 'Marca eliminada correctamente']);
         } catch (\Exception $e) {
-            // Este error saltará si la marca tiene coches asociados
+
             return new JsonResponse([
                 'error' => 'No se puede eliminar la marca porque tiene coches asociados. Borra primero sus coches.'
             ], 400);
@@ -125,7 +121,6 @@ class MarcaController extends AbstractController
     #[Route('/{id}/coches', name: 'marca_coches', methods: ['GET'])]
     public function getCochesPorMarca(Marca $marca): JsonResponse
     {
-        // Doctrine recupera automáticamente la colección de coches asociada a esta marca
         $coches = $marca->getCoches();
         $data = [];
 
@@ -139,7 +134,6 @@ class MarcaController extends AbstractController
             ];
         }
 
-        // Si la marca no tiene coches, devolverá un array vacío []
         return new JsonResponse($data);
     }
 }
