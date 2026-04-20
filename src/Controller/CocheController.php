@@ -36,7 +36,6 @@ class CocheController extends AbstractController
     ): JsonResponse {
         $dto = CocheInputDto::fromArray(json_decode($request->getContent(), true));
 
-        // Validación automática mediante Constraint en el DTO
         $errors = $validator->validate($dto);
         if (count($errors) > 0) {
             $errorMessages = [];
@@ -81,14 +80,13 @@ class CocheController extends AbstractController
         Request $request, 
         CocheRepository $cocheRepo, 
         EntityManagerInterface $em,
-        ValidatorInterface $validator // <--- Añadimos el validador aquí también
+        ValidatorInterface $validator 
     ): JsonResponse {
         $coche = $cocheRepo->find($id);
         if (!$coche) return new JsonResponse(['error' => 'Coche no encontrado'], 404);
 
         $dto = CocheInputDto::fromArray(json_decode($request->getContent(), true));
 
-        // Validamos el DTO (si vienen datos nuevos, se validan según tus reglas)
         $errors = $validator->validate($dto);
         if (count($errors) > 0) {
             $errorMessages = [];
@@ -99,7 +97,6 @@ class CocheController extends AbstractController
         }
 
         if ($dto->matricula !== null) {
-            // Ya no hace falta el "if (!$this->validarMatricula)" porque lo hace el validator arriba
             $existente = $cocheRepo->findOneBy(['matricula' => $dto->matricula]);
             if ($existente && $existente->getId() !== $id) {
                 return new JsonResponse(['error' => 'Matrícula en uso por otro coche'], 400);
@@ -135,13 +132,11 @@ class CocheController extends AbstractController
         }
 
         try {
-            // Llamada a una API real de divisas (Frankfurter es gratuita y no necesita API Key)
             $response = $httpClient->request('GET', 'https://api.frankfurter.app/latest?from=EUR&to=USD');
             $data = $response->toArray();
             
-            $tipoCambio = $data['rates']['USD']; // Obtenemos el valor real del mercado
+            $tipoCambio = $data['rates']['USD']; 
         } catch (\Exception $e) {
-            // Si la API falla, podemos usar el valor por defecto que tenías como "plan B"
             $tipoCambio = 1.08;
         }
 
@@ -155,5 +150,17 @@ class CocheController extends AbstractController
             'tipo_cambio_actualizado' => $tipoCambio,
             'fuente' => 'Frankfurter API'
         ]);
+    }
+
+    #[Route('/stats/most-kilometers', name: 'stats_kilometers', methods: ['GET'])]
+    public function mostKilometers(CocheRepository $cocheRepo): JsonResponse
+    {
+        $coche = $cocheRepo->findOneBy([], ['kilometros' => 'DESC']);
+
+        if (!$coche) {
+            return new JsonResponse(['error' => 'No hay coches en la base de datos'], 404);
+        }
+
+        return new JsonResponse(CocheOutputDto::fromEntity($coche)->toArray());
     }
 }

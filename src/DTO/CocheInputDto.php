@@ -8,22 +8,17 @@ use Symfony\Component\Validator\Constraints as Assert;
 class CocheInputDto
 {
     public function __construct(
-        #[Assert\NotBlank]
         public readonly ?string $modelo,
 
-        #[Assert\NotBlank]
-        #[AssertCustom\MatriculaValida] // <--- ¡Aquí está tu nueva validación!
+        #[AssertCustom\MatriculaValida]
         public readonly ?string $matricula,
 
-        #[Assert\NotNull]
         #[Assert\PositiveOrZero]
         public readonly ?int $kilometros,
 
-        #[Assert\NotNull]
         #[Assert\Positive]
         public readonly ?float $precio,
 
-        #[Assert\NotNull]
         public readonly ?int $marcaId
     ) {}
 
