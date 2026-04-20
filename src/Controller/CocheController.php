@@ -2,80 +2,62 @@
 
 namespace App\Controller;
 
-use App\Entity\Coche; 
+use App\Entity\Coche;
 use App\Repository\CocheRepository;
-use App\Repository\MarcaRepository; 
-use Doctrine\ORM\EntityManagerInterface; 
+use App\Repository\MarcaRepository;
+use App\Dto\CocheInputDto;
+use App\Dto\CocheOutputDto;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validator\ValidatorInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 #[Route('/api/coches', name: 'api_coches_')]
 class CocheController extends AbstractController
 {
-    /**
-     * Listar todos los coches
-     */
     #[Route('', name: 'list', methods: ['GET'])]
     public function list(CocheRepository $cocheRepository): JsonResponse
     {
         $coches = $cocheRepository->findAll();
-        $data = [];
-
-        foreach ($coches as $coche) {
-            $data[] = [
-                'id' => $coche->getId(),
-                'modelo' => $coche->getModelo(),
-                'matricula' => $coche->getMatricula(),
-                'kilometros' => $coche->getKilometros(),
-                'precio' => $coche->getPrecio(),
-                'marca' => $coche->getMarca() ? $coche->getMarca()->getMarca() : 'Sin Marca',
-            ];
-        }
-
+        $data = array_map(fn($c) => CocheOutputDto::fromEntity($c)->toArray(), $coches);
         return new JsonResponse($data);
     }
 
-    /**
-     * Crear un coche (con validación)
-     */
     #[Route('', name: 'create', methods: ['POST'])]
     public function create(
         Request $request, 
         EntityManagerInterface $em, 
         CocheRepository $cocheRepo, 
-        MarcaRepository $marcaRepo
+        MarcaRepository $marcaRepo,
+        ValidatorInterface $validator
     ): JsonResponse {
-        $parameters = json_decode($request->getContent(), true);
-        $matricula = $parameters['matricula'] ?? '';
+        $dto = CocheInputDto::fromArray(json_decode($request->getContent(), true));
 
-        // Validación de formato
-        if (!$this->validarMatricula($matricula)) {
-            return new JsonResponse(['error' => 'Formato de matrícula incorrecto'], 400);
+        // Validación automática mediante Constraint en el DTO
+        $errors = $validator->validate($dto);
+        if (count($errors) > 0) {
+            $errorMessages = [];
+            foreach ($errors as $error) {
+                $errorMessages[] = $error->getMessage();
+            }
+            return new JsonResponse(['errors' => $errorMessages], 400);
         }
 
-        // COMPROBACIÓN DE MATRÍCULA NO REPETIDA 
-        // Buscamos si ya existe un coche con esa misma matrícula
-        $existente = $cocheRepo->findOneBy(['matricula' => $matricula]);
-        
-        if ($existente) {
-            return new JsonResponse([
-                'error' => 'Error: La matrícula ' . $matricula . ' ya existe en el sistema'
-            ], 400);
+        if ($cocheRepo->findOneBy(['matricula' => $dto->matricula])) {
+            return new JsonResponse(['error' => 'La matrícula ya existe'], 400);
         }
 
-        // Verificación de marca
-        $marca = $marcaRepo->find($parameters['marca_id']);
-        if (!$marca) {
-            return new JsonResponse(['error' => 'Marca no encontrada'], 404);
-        }
+        $marca = $marcaRepo->find($dto->marcaId ?? 0);
+        if (!$marca) return new JsonResponse(['error' => 'Marca no encontrada'], 404);
 
         $coche = new Coche();
-        $coche->setModelo($parameters['modelo']);
-        $coche->setMatricula($matricula);
-        $coche->setKilometros($parameters['kilometros']);
-        $coche->setPrecio($parameters['precio']);
+        $coche->setModelo($dto->modelo);
+        $coche->setMatricula($dto->matricula);
+        $coche->setKilometros($dto->kilometros);
+        $coche->setPrecio($dto->precio);
         $coche->setMarca($marca);
 
         $em->persist($coche);
@@ -84,141 +66,94 @@ class CocheController extends AbstractController
         return new JsonResponse(['status' => 'Coche creado con éxito'], 201);
     }
 
-    /**
-     * Obtener el coche con mayor kilometraje
-     */
-    #[Route('/stats/most-kilometers', name: 'most_kilometers', methods: ['GET'])]
-    public function mostKilometers(CocheRepository $cocheRepo): JsonResponse
-    {
-        // Buscamos un solo coche ordenando por km de mayor a menor
-        $coche = $cocheRepo->findOneBy([], ['kilometros' => 'DESC']);
-
-        if (!$coche) {
-            return new JsonResponse(['error' => 'No hay coches registrados'], 404);
-        }
-
-        return new JsonResponse([
-            'id' => $coche->getId(),
-            'modelo' => $coche->getModelo(),
-            'matricula' => $coche->getMatricula(),
-            'kilometros' => $coche->getKilometros(),
-            'marca' => $coche->getMarca() ? $coche->getMarca()->getMarca() : null,
-        ]);
-    }
-
-
-    /**
-     * Obtener un coche por id
-     */
     #[Route('/{id}', name: 'show', methods: ['GET'])]
-    public function show(Coche $coche): JsonResponse
-    {       
-        return new JsonResponse([
-            'id' => $coche->getId(),
-            'modelo' => $coche->getModelo(),
-            'matricula' => $coche->getMatricula(),
-            'kilometros' => $coche->getKilometros(),
-            'precio' => $coche->getPrecio(),
-            'fechaMatricula' => $coche->getFechaMatricula() ? $coche->getFechaMatricula()->format('Y-m-d') : 'Sin fecha',
-            'marca' => $coche->getMarca() ? $coche->getMarca()->getMarca() : null,
-        ]);
+    public function show(int $id, CocheRepository $cocheRepository): JsonResponse
+    {
+        $coche = $cocheRepository->find($id);
+        if (!$coche) return new JsonResponse(['error' => 'Coche no encontrado'], 404);
+
+        return new JsonResponse(CocheOutputDto::fromEntity($coche)->toArray());
     }
 
-    /**
-     * Actualizar un coche (con validación de matrícula)
-     */
     #[Route('/{id}', name: 'update', methods: ['PUT'])]
     public function update(
         int $id, 
         Request $request, 
         CocheRepository $cocheRepo, 
-        EntityManagerInterface $em
+        EntityManagerInterface $em,
+        ValidatorInterface $validator // <--- Añadimos el validador aquí también
     ): JsonResponse {
         $coche = $cocheRepo->find($id);
+        if (!$coche) return new JsonResponse(['error' => 'Coche no encontrado'], 404);
 
+        $dto = CocheInputDto::fromArray(json_decode($request->getContent(), true));
+
+        // Validamos el DTO (si vienen datos nuevos, se validan según tus reglas)
+        $errors = $validator->validate($dto);
+        if (count($errors) > 0) {
+            $errorMessages = [];
+            foreach ($errors as $error) {
+                $errorMessages[] = $error->getMessage();
+            }
+            return new JsonResponse(['errors' => $errorMessages], 400);
+        }
+
+        if ($dto->matricula !== null) {
+            // Ya no hace falta el "if (!$this->validarMatricula)" porque lo hace el validator arriba
+            $existente = $cocheRepo->findOneBy(['matricula' => $dto->matricula]);
+            if ($existente && $existente->getId() !== $id) {
+                return new JsonResponse(['error' => 'Matrícula en uso por otro coche'], 400);
+            }
+            $coche->setMatricula($dto->matricula);
+        }
+
+        if ($dto->modelo !== null) $coche->setModelo($dto->modelo);
+        if ($dto->kilometros !== null) $coche->setKilometros($dto->kilometros);
+        if ($dto->precio !== null) $coche->setPrecio($dto->precio);
+
+        $em->flush();
+        return new JsonResponse(['status' => 'Coche actualizado correctamente']);
+    }
+
+    #[Route('/{id}', name: 'delete', methods: ['DELETE'])]
+    public function delete(int $id, CocheRepository $cocheRepo, EntityManagerInterface $em): JsonResponse
+    {
+        $coche = $cocheRepo->find($id);
+        if (!$coche) return new JsonResponse(['error' => 'Coche no encontrado'], 404);
+
+        $em->remove($coche);
+        $em->flush();
+        return new JsonResponse(['status' => 'Coche eliminado correctamente']);
+    }
+
+    #[Route('/{id}/precio-usd', name: 'precio_usd', methods: ['GET'])]
+    public function precioUsd(int $id, CocheRepository $cocheRepo, HttpClientInterface $httpClient): JsonResponse
+    {
+        $coche = $cocheRepo->find($id);
         if (!$coche) {
             return new JsonResponse(['error' => 'Coche no encontrado'], 404);
         }
 
-        $parameters = json_decode($request->getContent(), true);
-
-        // COMPROBACIÓN DE MATRÍCULA 
-        if (isset($parameters['matricula'])) {
-            $nuevaMatricula = $parameters['matricula'];
-
-            // Validar formato
-            if (!$this->validarMatricula($nuevaMatricula)) {
-                return new JsonResponse(['error' => 'Formato de matrícula incorrecto'], 400);
-            }
-
-            // Buscar si otro coche tiene la matrícula
-            $cocheExistente = $cocheRepo->findOneBy(['matricula' => $nuevaMatricula]);
+        try {
+            // Llamada a una API real de divisas (Frankfurter es gratuita y no necesita API Key)
+            $response = $httpClient->request('GET', 'https://api.frankfurter.app/latest?from=EUR&to=USD');
+            $data = $response->toArray();
             
-            // Si existe un coche con esa matrícula y su id es distinto al que editamos
-            if ($cocheExistente && $cocheExistente->getId() !== $id) {
-                return new JsonResponse([
-                    'error' => 'Error: La matrícula ' . $nuevaMatricula . ' ya está asignada a otro vehículo'
-                ], 400);
-            }
-
-            $coche->setMatricula($nuevaMatricula);
+            $tipoCambio = $data['rates']['USD']; // Obtenemos el valor real del mercado
+        } catch (\Exception $e) {
+            // Si la API falla, podemos usar el valor por defecto que tenías como "plan B"
+            $tipoCambio = 1.08;
         }
 
-        if (isset($parameters['modelo'])) $coche->setModelo($parameters['modelo']);
-        if (isset($parameters['kilometros'])) $coche->setKilometros($parameters['kilometros']);
-        if (isset($parameters['precio'])) $coche->setPrecio($parameters['precio']);
-
-        $em->flush();
-
-        return new JsonResponse(['status' => 'Coche actualizado correctamente']);
-    }
-
-    /**
-     * Eliminar un coche 
-     */
-    #[Route('/{id}', name: 'delete', methods: ['DELETE'])]
-    public function delete(Coche $coche, EntityManagerInterface $em): JsonResponse
-    {
-        $em->remove($coche);
-        $em->flush();
-
-        return new JsonResponse(['status' => 'Coche eliminado correctamente']);
-    }
-
-    /**
-     * Calcula el precio del coche en USD
-     */
-    #[Route('/{id}/precio-usd', name: 'precio_usd', methods: ['GET'])]
-    public function precioUsd(Coche $coche): JsonResponse
-    {
-        // 1€ = 1.08$
-        $tipoCambio = 1.08;
-        $precioOriginal = $coche->getPrecio();
-        $precioUsd = $precioOriginal * $tipoCambio;
+        $precioUsd = $coche->getPrecio() * $tipoCambio;
 
         return new JsonResponse([
             'id' => $coche->getId(),
             'modelo' => $coche->getModelo(),
-            'precio_eur' => $precioOriginal,
-            'precio_usd' => round($precioUsd, 2), 
-            'tipo_cambio' => $tipoCambio
+            'precio_eur' => $coche->getPrecio(),
+            'precio_usd_real' => round($precioUsd, 2),
+            'tipo_cambio_actualizado' => $tipoCambio,
+            'fuente' => 'Frankfurter API'
         ]);
-    }
-
-    private function validarMatricula(string $matricula): bool
-    {
-        $regex = '/^[0-9]{4}[BCDFGHJKLNPQRSTVWXYZ]{3}$/i';
-        
-        if (!preg_match($regex, $matricula)) {
-            return false;
-        }
-
-        $m = strtoupper($matricula);
-        
-        if (str_contains($m, 'CH') || str_contains($m, 'LL')) {
-            return false;
-        }
-
-        return true;
     }
 }
